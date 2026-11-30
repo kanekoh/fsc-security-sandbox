@@ -1,0 +1,65 @@
+{{- if .Values.consolePlugins.enabled }}
+# Idempotent enable of Console plugins. Do not replace Console CR wholesale
+# (preserves RHDP defaults such as monitoring / networking / lightspeed).
+# Official pattern: oc patch console.operator cluster --type=json add /spec/plugins/-
+# (KCS 7090709).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: console-plugins-enabler
+  namespace: {{ .Values.consolePlugins.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: 30
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: console-plugins-enabler
+      containers:
+        - name: enable
+          image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+          env:
+            - name: WANTED
+              value: {{ .Values.consolePlugins.plugins | join "," | quote }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              IFS=',' read -r -a PLUGINS <<< "${WANTED}"
+              echo "Wanted Console plugins: ${WANTED}"
+
+              for p in "${PLUGINS[@]}"; do
+                echo "Waiting for ConsolePlugin/${p}..."
+                for i in $(seq 1 60); do
+                  if oc get consoleplugin "${p}" >/dev/null 2>&1; then
+                    break
+                  fi
+                  if [ "${i}" -eq 60 ]; then
+                    echo "Timeout waiting for ConsolePlugin/${p}"
+                    exit 1
+                  fi
+                  sleep 15
+                done
+              done
+
+              CURRENT="$(oc get console.operator cluster -o jsonpath='{.spec.plugins[*]}')"
+              echo "Current plugins: ${CURRENT}"
+
+              for p in "${PLUGINS[@]}"; do
+                if echo " ${CURRENT} " | grep -q " ${p} "; then
+                  echo "already enabled: ${p}"
+                  continue
+                fi
+                echo "enabling: ${p}"
+                oc patch console.operator cluster --type=json \
+                  -p="[{\"op\":\"add\",\"path\":\"/spec/plugins/-\",\"value\":\"${p}\"}]"
+              done
+
+              echo "Final plugins: $(oc get console.operator cluster -o jsonpath='{.spec.plugins[*]}')"
+{{- end }}

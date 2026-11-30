@@ -1,0 +1,5 @@
+apiVersion: v2
+name: console-plugins
+description: Enable OpenShift Console plugins (GitOps, ACS, ODF, Pipelines) without replacing Console CR
+type: application
+version: 0.1.0

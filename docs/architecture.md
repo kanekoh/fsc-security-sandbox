@@ -64,6 +64,7 @@ Order is enforced with Argo CD sync-waves. CRS material stays in cluster Secrets
 | RHTPA | Bridge Sync hook maps CNPG+OBC Secrets and applies `TrustedProfileAnalyzer` when `manageCR: true` |
 | RHDH instance | Still off — Operator only |
 | Sample Pipelines | `security-sandbox-pipelines`: unsigned check + key-based sign/verify |
+| Console plugins | Sync-hook Job enables `gitops-plugin`, `advanced-cluster-security`, `odf-console`, `pipelines-console-plugin` on `console.operator/cluster` without replacing existing plugins (KCS 7090709) |
 
 RHACS Central keeps a **passthrough** Route for Sensor and adds a **reencrypt** Route for the UI. Edge termination is not supported for Central (KCS 7019861).
 

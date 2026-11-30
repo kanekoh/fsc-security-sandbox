@@ -231,6 +231,17 @@ components:
     namespace: security-sandbox-pipelines
     syncWave: "51"
 
+  # Enable OpenShift Console dynamic plugins once ConsolePlugin CRs exist.
+  consolePlugins:
+    enabled: true
+    namespace: openshift-gitops
+    syncWave: "52"
+    plugins:
+      - gitops-plugin
+      - advanced-cluster-security
+      - odf-console
+      - pipelines-console-plugin
+
 # Injected by FSC — leave empty in Git
 deployer:
   domain: ""

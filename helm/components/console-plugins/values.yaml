@@ -1,0 +1,9 @@
+consolePlugins:
+  enabled: true
+  namespace: openshift-gitops
+  # Exact ConsolePlugin resource names (oc get consoleplugin)
+  plugins:
+    - gitops-plugin
+    - advanced-cluster-security
+    - odf-console
+    - pipelines-console-plugin
