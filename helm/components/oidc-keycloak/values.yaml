@@ -1,0 +1,17 @@
+oidcKeycloak:
+  enabled: true
+  # FSC deploys RHBK Keycloak in this namespace (do not recreate the Keycloak CR).
+  namespace: keycloak
+  keycloakCRName: keycloak
+  realm: security-sandbox
+  # Client IDs consumed by RHTPA / RHTAS
+  frontendClientId: trusted-profile-analyzer
+  cliClientId: trusted-profile-analyzer-cli
+  tasClientId: trusted-artifact-signer
+  # Demo-only client secret (FSC sandbox). Mirrored into oidc-cli by rhtpa bridge Job.
+  # Not for production — rotate via Keycloak Admin if the cluster is long-lived.
+  cliClientSecret: "fsc-demo-tpa-cli-secret-change-me"
+  # Injected by FSC (keycloak.consoleUrl). Used for redirect URI hints only.
+  consoleUrl: ""
+  deployer:
+    domain: ""

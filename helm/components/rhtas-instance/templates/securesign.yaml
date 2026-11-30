@@ -1,0 +1,26 @@
+{{- if .Values.rhtasInstance.enabled }}
+{{- $issuer := .Values.rhtasInstance.oidc.issuerUrl | default "" -}}
+{{- if not $issuer }}
+{{- fail "rhtasInstance.oidc.issuerUrl is required (set from FSC keycloak.consoleUrl + /realms/security-sandbox)" }}
+{{- end }}
+apiVersion: rhtas.redhat.com/v1
+kind: Securesign
+metadata:
+  name: {{ .Values.rhtasInstance.name }}
+  namespace: {{ .Values.rhtasInstance.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    demo.redhat.com/application: "field-content"
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  # Official: Install Trusted Artifact Signer using OLM — Fulcio OIDCIssuers
+  fulcio:
+    config:
+      OIDCIssuers:
+        - Issuer: {{ $issuer | quote }}
+          IssuerURL: {{ $issuer | quote }}
+          ClientID: {{ .Values.rhtasInstance.oidc.clientId | quote }}
+          Type: email
+{{- end }}

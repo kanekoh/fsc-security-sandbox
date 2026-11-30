@@ -1,0 +1,95 @@
+{{- if .Values.oidcKeycloak.enabled }}
+{{- $console := .Values.oidcKeycloak.consoleUrl | default "" -}}
+{{- $domain := "" -}}
+{{- if and .Values.deployer .Values.deployer.domain }}{{ $domain = .Values.deployer.domain }}{{ end -}}
+{{- if and (eq $domain "") .Values.oidcKeycloak.deployer }}{{ $domain = .Values.oidcKeycloak.deployer.domain | default "" }}{{ end -}}
+{{- $issuer := "" -}}
+{{- if $console }}{{ $issuer = printf "%s/realms/%s" $console .Values.oidcKeycloak.realm }}{{ end -}}
+{{- $tpaRedirect := "*" -}}
+{{- if $domain }}{{ $tpaRedirect = printf "https://*trusted-profile-analyzer.%s/*" $domain }}{{ end -}}
+# Separate realm from FSC's default "sso" so we do not fight the catalog KeycloakRealmImport.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: security-sandbox
+  namespace: {{ .Values.oidcKeycloak.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    demo.redhat.com/application: "field-content"
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  keycloakCRName: {{ .Values.oidcKeycloak.keycloakCRName | quote }}
+  realm:
+    id: {{ .Values.oidcKeycloak.realm | quote }}
+    realm: {{ .Values.oidcKeycloak.realm | quote }}
+    enabled: true
+    sslRequired: external
+    registrationAllowed: false
+    loginWithEmailAllowed: true
+    duplicateEmailsAllowed: false
+    clients:
+      - clientId: {{ .Values.oidcKeycloak.frontendClientId | quote }}
+        name: "RHTPA Frontend"
+        enabled: true
+        publicClient: true
+        protocol: openid-connect
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: true
+        redirectUris:
+          - {{ $tpaRedirect | quote }}
+          - "*"
+        webOrigins:
+          - "*"
+      - clientId: {{ .Values.oidcKeycloak.cliClientId | quote }}
+        name: "RHTPA CLI"
+        enabled: true
+        publicClient: false
+        protocol: openid-connect
+        clientAuthenticatorType: client-secret
+        secret: {{ .Values.oidcKeycloak.cliClientSecret | quote }}
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: true
+        serviceAccountsEnabled: true
+        redirectUris:
+          - {{ $tpaRedirect | quote }}
+          - "*"
+      - clientId: {{ .Values.oidcKeycloak.tasClientId | quote }}
+        name: "Trusted Artifact Signer"
+        enabled: true
+        publicClient: true
+        protocol: openid-connect
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: true
+        redirectUris:
+          - "*"
+        webOrigins:
+          - "*"
+    users:
+      - username: tpa-demo
+        enabled: true
+        email: tpa-demo@demo.redhat.com
+        emailVerified: true
+        firstName: TPA
+        lastName: Demo
+        credentials:
+          - type: password
+            temporary: false
+            value: "Passw0rd!"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fsc-security-sandbox-oidc
+  namespace: {{ .Values.oidcKeycloak.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+data:
+  realm: {{ .Values.oidcKeycloak.realm | quote }}
+  frontendClientId: {{ .Values.oidcKeycloak.frontendClientId | quote }}
+  cliClientId: {{ .Values.oidcKeycloak.cliClientId | quote }}
+  tasClientId: {{ .Values.oidcKeycloak.tasClientId | quote }}
+  issuerUrl: {{ $issuer | quote }}
+  keycloakConsoleUrl: {{ $console | quote }}
+{{- end }}

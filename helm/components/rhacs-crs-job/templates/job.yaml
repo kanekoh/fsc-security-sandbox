@@ -12,9 +12,10 @@ metadata:
     demo.redhat.com/application: "field-content"
   annotations:
     argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "2"
 spec:
-  backoffLimit: 6
+  backoffLimit: 18
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -43,13 +44,20 @@ spec:
               set -euo pipefail
               echo "RHACS CRS bootstrap starting in ${NAMESPACE}"
 
-              # Idempotent: TLS secrets from prior CRS/init-bundle
-              if kubectl -n "${NAMESPACE}" get secret sensor-tls >/dev/null 2>&1; then
-                echo "sensor-tls already present — CRS already applied"
+              crs_material_present() {
+                # RHACS 4.x used sensor-tls; 5.x CRS applies cluster-registration-secret
+                # and Operator-managed tls-cert-* secrets.
+                kubectl -n "${NAMESPACE}" get secret sensor-tls >/dev/null 2>&1 \
+                  || kubectl -n "${NAMESPACE}" get secret cluster-registration-secret >/dev/null 2>&1 \
+                  || kubectl -n "${NAMESPACE}" get secret tls-cert-sensor >/dev/null 2>&1
+              }
+
+              if crs_material_present; then
+                echo "CRS/init material already present — skipping generate"
                 exit 0
               fi
 
-              echo "Waiting for deploy/central..."
+              echo "Waiting for deploy/central Ready..."
               attempt=0
               until kubectl -n "${NAMESPACE}" get deploy/central >/dev/null 2>&1; do
                 attempt=$((attempt + 1))
@@ -59,7 +67,17 @@ spec:
                 fi
                 sleep "${WAIT_SECONDS}"
               done
-              kubectl -n "${NAMESPACE}" rollout status deploy/central --timeout=600s
+              # Central may crash-loop while DB recovers; wait longer than default sync.
+              kubectl -n "${NAMESPACE}" rollout status deploy/central --timeout=900s
+              attempt=0
+              until [ "$(kubectl -n "${NAMESPACE}" get deploy/central -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)" = "1" ]; do
+                attempt=$((attempt + 1))
+                if [ "${attempt}" -ge "${MAX_ATTEMPTS}" ]; then
+                  echo "Timeout waiting for central readyReplicas=1"
+                  exit 1
+                fi
+                sleep "${WAIT_SECONDS}"
+              done
 
               echo "Waiting for admin password Secret..."
               attempt=0
@@ -98,8 +116,8 @@ spec:
                   | kubectl -n "${NAMESPACE}" apply -f -
               fi
 
-              if ! kubectl -n "${NAMESPACE}" get secret sensor-tls >/dev/null 2>&1; then
-                echo "ERROR: sensor-tls still missing after CRS/init-bundle"
+              if ! crs_material_present; then
+                echo "ERROR: CRS/init material still missing after generate"
                 kubectl -n "${NAMESPACE}" get secrets || true
                 exit 1
               fi

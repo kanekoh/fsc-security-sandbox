@@ -8,11 +8,12 @@
 
 | 製品 | 状態 |
 |---|---|
-| [Red Hat Advanced Cluster Security for Kubernetes](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes) (RHACS) | Central + Secured Cluster（同一クラスタ）。登録は自動化 |
-| [Red Hat Trusted Artifact Signer](https://docs.redhat.com/en/documentation/red_hat_trusted_artifact_signer) (RHTAS) | Operator まで。インスタンスは OIDC 準備後 |
-| [Red Hat Trusted Profile Analyzer](https://docs.redhat.com/en/documentation/red_hat_trusted_profile_analyzer) (RHTPA) | Operator まで。インスタンスは OIDC / DB / オブジェクトストレージ準備後 |
-| [Red Hat Developer Hub](https://docs.redhat.com/en/documentation/red_hat_developer_hub) (RHDH) | Operator まで。インスタンスは認証設定後 |
+| [Red Hat Advanced Cluster Security for Kubernetes](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes) (RHACS) | Central + Secured Cluster（同一クラスタ）。CRS 登録は自動化 |
+| [Red Hat Trusted Artifact Signer](https://docs.redhat.com/en/documentation/red_hat_trusted_artifact_signer) (RHTAS) | Operator + Securesign（FSC Keycloak OIDC） |
+| [Red Hat Trusted Profile Analyzer](https://docs.redhat.com/en/documentation/red_hat_trusted_profile_analyzer) (RHTPA) | Operator + CNPG/MCG deps + TrustedProfileAnalyzer（bridge が apply） |
+| [Red Hat Developer Hub](https://docs.redhat.com/en/documentation/red_hat_developer_hub) (RHDH) | Operator まで（Backstage インスタンスは次） |
 | OpenShift Pipelines | Operator |
+| FSC Keycloak | realm `security-sandbox` + TPA/TAS クライアント |
 | サンプル workload | 脆弱イメージ・未署名・privileged デモ用 Deployment |
 
 ## RHDP でのオーダー
@@ -49,7 +50,7 @@ helm lint .
 helm template fsc-security-sandbox .
 ```
 
-秘密情報（パスワード、OIDC client secret、CRS 等）はリポジトリに含めません。
+CRS や DB パスワード等の運用秘密は Git に含めません。FSC デモ用の OIDC client secret はサンドボックス既定値のみ（本番利用不可）。
 
 ## 参考（公式）
 

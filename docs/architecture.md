@@ -9,10 +9,22 @@ Single OpenShift cluster (RHDP FSC) for trying:
 | RHACS | Runtime, policy, vulnerability |
 | RHTAS | Artifact signing / verification (Sigstore) |
 | RHTPA | SBOM / OSS dependency risk |
-| RHDH | Developer portal |
+| RHDH | Developer portal (Operator today; instance planned) |
 | OpenShift Pipelines | CI helpers for demos |
 
 Full **Red Hat Advanced Developer Suite - software supply chain** (formerly RHTAP) installer is out of scope; this repo composes selected components via GitOps.
+
+## FSC expectation
+
+Order the catalog item, point Argo CD / Field Content at this Git repo, and wait. FSC injects at least:
+
+| Value | Use |
+|---|---|
+| `keycloak.consoleUrl` | OIDC issuer base (`…/realms/security-sandbox`) |
+| `deployer.domain` | App / Route domains |
+| `openshift.*` | Cluster admin context (not stored back into Git) |
+
+This chart creates a dedicated Keycloak realm `security-sandbox` (does not modify FSC's `sso` realm).
 
 ## Cluster sizing
 
@@ -21,12 +33,11 @@ Full **Red Hat Advanced Developer Suite - software supply chain** (formerly RHTA
 | Prefer **multinode**; avoid SNO when RHACS Central + Scanner + Sensor are co-located | RHACS resource requirements; RHDP treats ACS as a heavy SNO workload |
 | OpenShift **4.17+** | RHTPA Operator prerequisites |
 | Capacity floor similar to RHADS-SSC workers (about **5 CPU / 17 GiB per worker**, 3 nodes) when enabling the full set | RHADS-SSC Installing hardware requirements |
+| OpenShift GitOps application-controller **≥ 4Gi** memory | Experience: multi-app sync OOMKilled at 2Gi |
 
-RHACS demo values in this repo use reduced requests so Shared RHDP pools can schedule. For production, use the defaults in the RHACS Installing guide (Central DB storage, Scanner sizing, etc.).
+RHACS demo values in this repo use reduced requests so Shared RHDP pools can schedule. For production, use the defaults in the RHACS Installing guide.
 
 ## RHACS zero-touch registration
-
-Learners should not manually create init bundles.
 
 ```
 RHACS Operator
@@ -38,41 +49,40 @@ RHACS Operator
 Order is enforced with Argo CD sync-waves. CRS material stays in cluster Secrets only.
 
 - Prefer **CRS** over init bundles (init bundles are deprecated in recent RHACS releases).
+- RHACS 5 material may appear as `cluster-registration-secret` / `tls-cert-sensor` (not only `sensor-tls`).
 - Do **not** use deprecated direct `central-services` / `secured-cluster-services` Helm charts for new installs; use the Operator.
 
 ## Other products
 
 | Component | Notes |
 |---|---|
-| RHTAS instance | Requires an OIDC provider (see product docs) |
-| ODF MCG standalone | S3 API without Ceph (`StorageCluster` `multiCloudGateway.reconcileStrategy: standalone`) |
+| OIDC | FSC Keycloak + realm `security-sandbox` (RHTPA / RHTAS clients) |
+| RHTAS Securesign | Fulcio `OIDCIssuers` → FSC issuer URL (official OLM install path) |
+| ODF MCG standalone | S3 API without Ceph; **pv-pool** on RHDP (no root `aws-creds`) |
 | CloudNativePG | PostgreSQL for RHTPA (EDB Certified `cloudnative-pg` / `stable-v1`) |
 | ODF channel | Must match OCP minor (`stable-4.22` on OCP 4.22, etc.) |
-| ODF MCG backing | Prefer **pv-pool** on RHDP (no root `aws-creds` for CCO Mint) |
-| RHTPA deps | CNPG Cluster + ObjectBucketClaim + secret bridge Job (`createCR` off until OIDC) |
-| RHTPA CR | Official Operator path needs OIDC + storage + DB (Deployment Guide 3.1 / RH services) |
-| RHDH instance | Requires authentication configuration |
-| Sample Pipelines | `security-sandbox-pipelines`: unsigned check + key-based sign/verify shape |
+| RHTPA | Bridge Sync hook maps CNPG+OBC Secrets and applies `TrustedProfileAnalyzer` when `manageCR: true` |
+| RHDH instance | Still off — Operator only |
+| Sample Pipelines | `security-sandbox-pipelines`: unsigned check + key-based sign/verify |
 
-Operators may install before OIDC exists. RHACS Central keeps a **passthrough** Route for Sensor and adds a **reencrypt** Route for the UI (OpenShift router certificate). Edge termination is not supported for Central (KCS 7019861).
+RHACS Central keeps a **passthrough** Route for Sensor and adds a **reencrypt** Route for the UI. Edge termination is not supported for Central (KCS 7019861).
 
 Do **not** ship MinIO in this repo (AIStor Free redistribution / OSS EOL concerns).
 
 ## Layout
 
 ```
-helm/                         # App of Apps (GitOps Path)
+helm/
 ├── templates/applications.yaml
 ├── values.yaml
 └── components/
-    ├── rhacs-operator|
-    ├── rhacs-central|
-    ├── rhacs-crs-job|
-    ├── rhacs-secured-cluster|
-    ├── rhtas-operator| / rhtas-instance (off)
-    ├── odf-operator| / odf-mcg (MCG standalone)
+    ├── gitops-hardening/
+    ├── oidc-keycloak/
+    ├── rhacs-*/
+    ├── rhtas-operator| / rhtas-instance
+    ├── odf-operator| / odf-mcg
     ├── cnpg-operator|
-    ├── rhtpa-operator| / rhtpa-instance (CNPG+OBC; CR off)
+    ├── rhtpa-operator| / rhtpa-instance
     ├── rhdh-operator| / rhdh-instance (off)
     ├── pipelines-operator|
     ├── sample-apps|
@@ -81,8 +91,8 @@ helm/                         # App of Apps (GitOps Path)
 
 ## References
 
-- [RHACS Installing](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes)
-- [RHTAS documentation](https://docs.redhat.com/en/documentation/red_hat_trusted_artifact_signer)
-- [RHTPA Deployment Guide](https://docs.redhat.com/en/documentation/red_hat_trusted_profile_analyzer)
-- [RHDH documentation](https://docs.redhat.com/en/documentation/red_hat_developer_hub)
-- [RHADS-SSC Installing](https://docs.redhat.com/en/documentation/red_hat_advanced_developer_suite_-_software_supply_chain) (sizing context)
+- [RHACS Installing](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes) (公式)
+- [RHTAS OLM install / Securesign OIDC](https://docs.redhat.com/en/documentation/red_hat_trusted_artifact_signer) (公式)
+- [RHTPA Deployment Guide 3.1](https://docs.redhat.com/en/documentation/red_hat_trusted_profile_analyzer) (公式)
+- [RHDH documentation](https://docs.redhat.com/en/documentation/red_hat_developer_hub) (公式)
+- KCS 7019861 — Central Edge Route unsupported

@@ -1,0 +1,73 @@
+{{- if .Values.gitopsHardening.enabled }}
+# Patch Argo CD application-controller memory. Full ArgoCD CR replace is unsafe;
+# a Sync hook Job merges only controller.resources (OOMKilled was observed at 2Gi).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gitops-hardening
+  namespace: {{ .Values.gitopsHardening.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitops-hardening
+  namespace: {{ .Values.gitopsHardening.namespace }}
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["argocds"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitops-hardening
+  namespace: {{ .Values.gitopsHardening.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gitops-hardening
+subjects:
+  - kind: ServiceAccount
+    name: gitops-hardening
+    namespace: {{ .Values.gitopsHardening.namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gitops-hardening-controller-memory
+  namespace: {{ .Values.gitopsHardening.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: gitops-hardening
+      containers:
+        - name: patch
+          image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+          env:
+            - name: ARGOCD_NAME
+              value: {{ .Values.gitopsHardening.argocdName | quote }}
+            - name: NS
+              value: {{ .Values.gitopsHardening.namespace | quote }}
+            - name: MEM_LIMIT
+              value: {{ .Values.gitopsHardening.controllerMemoryLimit | quote }}
+            - name: MEM_REQUEST
+              value: {{ .Values.gitopsHardening.controllerMemoryRequest | quote }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              echo "Ensuring ArgoCD ${ARGOCD_NAME} controller memory limit=${MEM_LIMIT} request=${MEM_REQUEST}"
+              oc -n "${NS}" patch argocd "${ARGOCD_NAME}" --type=merge -p "{\"spec\":{\"controller\":{\"resources\":{\"limits\":{\"memory\":\"${MEM_LIMIT}\"},\"requests\":{\"memory\":\"${MEM_REQUEST}\"}}}}}"
+              echo "patched"
+{{- end }}

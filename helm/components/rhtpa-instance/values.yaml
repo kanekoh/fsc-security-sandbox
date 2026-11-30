@@ -1,11 +1,12 @@
 rhtpaInstance:
   enabled: true
   namespace: trusted-profile-analyzer
-  # deps: CNPG Cluster + ObjectBucketClaim (ODF MCG). createCR waits for OIDC.
+  name: trustedprofileanalyzer
   deps:
     enabled: true
+  # Prefer manageCR (bridge Job) so bucket/endpoint come from live OBC.
   createCR: false
-  name: trustedprofileanalyzer
+  manageCR: true
   cnpg:
     clusterName: rhtpa-db
     instances: 1
@@ -14,17 +15,16 @@ rhtpaInstance:
     storageSize: 20Gi
     storageClass: ""
   mcg:
-    # ObjectBucketClaim → openshift-storage.noobaa.io (MCG standalone)
     claimName: trustify-demo
     generateBucketName: trustify-demo
     storageClassName: openshift-storage.noobaa.io
-    # Set from ConfigMap rhtpa-storage-endpoint before createCR=true
     endpoint: ""
     bucket: ""
   oidc:
     issuerUrl: ""
-    frontendClientId: ""
-    cliClientId: ""
+    frontendClientId: trusted-profile-analyzer
+    cliClientId: trusted-profile-analyzer-cli
+    cliClientSecret: ""
 
 deployer:
   domain: ""

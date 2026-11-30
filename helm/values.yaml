@@ -1,8 +1,9 @@
 # FSC Security Sandbox - App of Apps
-# See docs/architecture.md. Do not put secrets in this file.
+# See docs/architecture.md. Do not put production secrets in this file.
+# FSC injects deployer / keycloak / openshift at order time (see field-content App helm values).
 
 gitops:
-  # Use HTTPS for RHDP / Argo CD
+  # Use HTTPS for RHDP / Argo CD (FSC may also set gitops.repoURL)
   repoUrl: "https://github.com/kanekoh/fsc-security-sandbox.git"
   revision: "main"
   basePath: "helm"
@@ -16,7 +17,35 @@ argocd:
 # full = ACS+TAS+TPA+RHDH | lite = subset (later)
 profile: full
 
+# FSC Keycloak (injected). Defaults empty in Git; live order fills consoleUrl / admin*.
+keycloak:
+  consoleUrl: ""
+  adminUser: ""
+  adminPassword: ""
+
 components:
+  # Patch OpenShift GitOps controller memory early (avoids OOM during multi-app sync).
+  gitopsHardening:
+    enabled: true
+    namespace: openshift-gitops
+    argocdName: openshift-gitops
+    controllerMemoryLimit: 4Gi
+    controllerMemoryRequest: 2Gi
+    syncWave: "-5"
+
+  # OIDC realm/clients on FSC Keycloak (separate from catalog realm "sso").
+  oidcKeycloak:
+    enabled: true
+    namespace: keycloak
+    keycloakCRName: keycloak
+    realm: security-sandbox
+    frontendClientId: trusted-profile-analyzer
+    cliClientId: trusted-profile-analyzer-cli
+    tasClientId: trusted-artifact-signer
+    # Demo-only — mirrored to oidc-cli Secret by rhtpa bridge (not for production).
+    cliClientSecret: "fsc-demo-tpa-cli-secret-change-me"
+    syncWave: "5"
+
   # --- RHACS zero-touch: Operator → Central → CRS Job → SecuredCluster ---
   rhacsOperator:
     enabled: true
@@ -64,9 +93,14 @@ components:
     syncWave: "10"
 
   rhtasInstance:
-    enabled: false  # needs OIDC — enable after shared IdP
+    enabled: true
+    name: securesign
     namespace: trusted-artifact-signer
     syncWave: "11"
+    oidc:
+      # applications.yaml sets issuerUrl from keycloak.consoleUrl + oidc realm
+      issuerUrl: ""
+      clientId: trusted-artifact-signer
 
   # --- ODF MCG standalone (S3 for RHTPA; no Ceph) ---
   odfOperator:
@@ -121,17 +155,35 @@ components:
     syncWave: "20"
 
   rhtpaInstance:
-    # deps: CNPG + OBC (MCG). TrustedProfileAnalyzer CR waits for OIDC.
+    # deps: CNPG + OBC (MCG). Bridge Job applies TrustedProfileAnalyzer when manageCR=true.
     enabled: true
+    name: trustedprofileanalyzer
     namespace: trusted-profile-analyzer
     syncWave: "21"
     deps:
       enabled: true
+    # Helm static CR (requires fixed bucket/endpoint). Prefer manageCR via bridge.
     createCR: false
+    manageCR: true
+    mcg:
+      claimName: trustify-demo
+      generateBucketName: trustify-demo
+      storageClassName: openshift-storage.noobaa.io
+      endpoint: ""
+      bucket: ""
+    cnpg:
+      clusterName: rhtpa-db
+      instances: 1
+      database: tpadb
+      owner: tpauser
+      storageSize: 20Gi
+      storageClass: ""
     oidc:
+      # applications.yaml fills issuerUrl from FSC keycloak.consoleUrl
       issuerUrl: ""
-      frontendClientId: ""
-      cliClientId: ""
+      frontendClientId: trusted-profile-analyzer
+      cliClientId: trusted-profile-analyzer-cli
+      cliClientSecret: "fsc-demo-tpa-cli-secret-change-me"
 
   # --- RHDH ---
   rhdhOperator:
@@ -146,7 +198,8 @@ components:
     syncWave: "30"
 
   rhdhInstance:
-    enabled: false  # needs auth config
+    # Operator-only for now: Backstage CR + dynamic plugins need a dedicated pass.
+    enabled: false
     namespace: rhdh
     syncWave: "31"
 

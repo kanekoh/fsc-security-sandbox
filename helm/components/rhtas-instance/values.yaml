@@ -1,2 +1,11 @@
-# Skeleton — real Operator/CR manifests come in the implement session.
-enabled: true
+rhtasInstance:
+  enabled: true
+  namespace: trusted-artifact-signer
+  name: securesign
+  # Filled from FSC keycloak.consoleUrl + oidc realm (applications.yaml)
+  oidc:
+    issuerUrl: ""
+    clientId: trusted-artifact-signer
+
+deployer:
+  domain: ""

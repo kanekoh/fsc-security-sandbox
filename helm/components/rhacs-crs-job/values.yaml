@@ -5,5 +5,6 @@ rhacsCrsJob:
   # OpenShift CLI image (in-cluster). Job uses kubectl exec into Central for roxctl CRS.
   image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
   # Internal wait loop (seconds between checks / max attempts)
-  waitSeconds: 15
-  maxAttempts: 80
+  # Central DB can take a long time on RHDP cold start / node drain recovery.
+  waitSeconds: 20
+  maxAttempts: 120

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: oidc-keycloak
+description: FSC Keycloak realm + OIDC clients for RHTPA / RHTAS (demo sandbox)
+type: application
+version: 0.1.0

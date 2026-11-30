@@ -1,0 +1,6 @@
+gitopsHardening:
+  enabled: true
+  namespace: openshift-gitops
+  argocdName: openshift-gitops
+  controllerMemoryLimit: 4Gi
+  controllerMemoryRequest: 2Gi

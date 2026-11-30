@@ -1,0 +1,112 @@
+{{- if and .Values.rhtpaInstance.enabled .Values.rhtpaInstance.deps.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rhtpa-cr-template
+  namespace: {{ .Values.rhtpaInstance.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  # Placeholders replaced by the secret-bridge Job (sed).
+  tpa.yaml: |
+    apiVersion: rhtpa.io/v1
+    kind: TrustedProfileAnalyzer
+    metadata:
+      name: __TPA_NAME__
+      namespace: __NS__
+      labels:
+        app.kubernetes.io/part-of: fsc-security-sandbox
+        demo.redhat.com/application: field-content
+    spec:
+      appDomain: __APP_DOMAIN__
+      ingress:
+        className: openshift-default
+        additionalAnnotations:
+          haproxy.router.openshift.io/timeout: "5m"
+      storage:
+        type: s3
+        region: __ENDPOINT__
+        bucket: __BUCKET__
+        accessKey:
+          valueFrom:
+            secretKeyRef:
+              name: storage-credentials
+              key: user
+        secretKey:
+          valueFrom:
+            secretKeyRef:
+              name: storage-credentials
+              key: password
+      database:
+        host:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-credentials
+              key: db.host
+        port:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-credentials
+              key: db.port
+        name:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-credentials
+              key: db.name
+        username:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-credentials
+              key: db.user
+        password:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-credentials
+              key: db.password
+      createDatabase:
+        name:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-admin-credentials
+              key: db.name
+        username:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-admin-credentials
+              key: db.user
+        password:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-admin-credentials
+              key: db.password
+      migrateDatabase:
+        username:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-admin-credentials
+              key: db.user
+        password:
+          valueFrom:
+            secretKeyRef:
+              name: postgresql-admin-credentials
+              key: db.password
+      modules:
+        createDatabase:
+          enabled: true
+        migrateDatabase:
+          enabled: true
+      oidc:
+        issuerUrl: __OIDC_ISSUER_URL__
+        clients:
+          frontend:
+            clientId: __OIDC_FRONTEND_CLIENT_ID__
+          cli:
+            clientId: __OIDC_CLI_CLIENT_ID__
+            clientSecret:
+              valueFrom:
+                secretKeyRef:
+                  name: oidc-cli
+                  key: client-secret
+{{- end }}
