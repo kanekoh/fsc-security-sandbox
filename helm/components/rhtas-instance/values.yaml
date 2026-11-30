@@ -6,6 +6,10 @@ rhtasInstance:
   oidc:
     issuerUrl: ""
     clientId: trusted-artifact-signer
+  fulcio:
+    commonName: fulcio
+    organizationName: Red Hat Demo
+    organizationEmail: demo@demo.redhat.com
 
 deployer:
   domain: ""

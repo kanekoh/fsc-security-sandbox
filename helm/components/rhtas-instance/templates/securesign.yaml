@@ -15,12 +15,20 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
     argocd.argoproj.io/sync-wave: "1"
 spec:
-  # Official: Install Trusted Artifact Signer using OLM — Fulcio OIDCIssuers
+  # Official CSV sample shape (rhtas-operator) — oidcIssuers camelCase + file signer chain.
   fulcio:
     config:
-      OIDCIssuers:
-        - Issuer: {{ $issuer | quote }}
-          IssuerURL: {{ $issuer | quote }}
-          ClientID: {{ .Values.rhtasInstance.oidc.clientId | quote }}
-          Type: email
+      oidcIssuers:
+        - issuer: {{ $issuer | quote }}
+          issuerURL: {{ $issuer | quote }}
+          clientID: {{ .Values.rhtasInstance.oidc.clientId | quote }}
+          type: email
+    ingress:
+      enabled: true
+    signer:
+      type: file
+      certificateChain:
+        commonName: {{ .Values.rhtasInstance.fulcio.commonName | default "fulcio" | quote }}
+        organizationName: {{ .Values.rhtasInstance.fulcio.organizationName | default "Red Hat Demo" | quote }}
+        organizationEmail: {{ .Values.rhtasInstance.fulcio.organizationEmail | default "demo@demo.redhat.com" | quote }}
 {{- end }}
