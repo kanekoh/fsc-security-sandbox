@@ -25,18 +25,18 @@ spec:
       description: Writes sbom.json here
       mountPath: /workspace/sbom
   steps:
+    # anchore/syft is distroless (no /bin/sh) — use command/args, not script.
     - name: generate
       image: $(params.syft-image)
       env:
         - name: SYFT_CHECK_FOR_APP_UPDATE
           value: "false"
-      script: |
-        #!/bin/sh
-        set -eu
-        OUT=/workspace/sbom/sbom.json
-        echo "=== syft scan $(params.image) -> ${OUT} ($(params.output-format)) ==="
-        syft scan "$(params.image)" -o "$(params.output-format)=${OUT}"
-        ls -la "${OUT}"
+      command: ["/syft"]
+      args:
+        - scan
+        - $(params.image)
+        - -o
+        - $(params.output-format)=/workspace/sbom/sbom.json
 ---
 apiVersion: tekton.dev/v1
 kind: Task

@@ -642,7 +642,7 @@ spec:
             "issuerUrl" $oidcIssuer
             "tpaUrl" $tpaUrl
           ) -}}
-      {{- $_ := set $sp "syftImage" ($sp.syftImage | default "ghcr.io/anchore/syft:v1.19.1") -}}
+      {{- $_ := set $sp "syftImage" ($sp.syftImage | default "docker.io/anchore/syft:v1.18.0") -}}
       {{- $_ := set $sp "curlImage" ($sp.curlImage | default "quay.io/curl/curl:8.11.1") -}}
       valuesObject:
         samplePipelines: {{ $sp | toYaml | nindent 10 }}

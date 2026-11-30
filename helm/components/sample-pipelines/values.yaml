@@ -7,7 +7,8 @@ samplePipelines:
   skopeoImage: quay.io/skopeo/stable:v1.17.0
   # Shell image only for assert steps (never as the cosign runtime).
   shellImage: registry.access.redhat.com/ubi9/ubi-minimal:latest
-  syftImage: ghcr.io/anchore/syft:v1.19.1
+  # Distroless — Tasks must use command/args (binary at /syft).
+  syftImage: docker.io/anchore/syft:v1.18.0
   curlImage: quay.io/curl/curl:8.11.1
   # Image used for the "expect unsigned" check (matches sample-apps unsigned demo).
   unsignedImage: registry.access.redhat.com/ubi9/ubi-minimal:latest
