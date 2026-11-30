@@ -281,8 +281,16 @@ spec:
     automated:
       prune: true
       selfHeal: true
+      # Retry until ODF Operator installs StorageCluster CRD
+      retry:
+        limit: 30
+        backoff:
+          duration: 30s
+          factor: 2
+          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
 {{- end }}
 
 {{- if .Values.components.cnpgOperator.enabled }}
