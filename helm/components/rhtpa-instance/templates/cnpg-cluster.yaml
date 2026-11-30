@@ -14,6 +14,8 @@ metadata:
 spec:
   instances: {{ .Values.rhtpaInstance.cnpg.instances }}
   primaryUpdateStrategy: unsupervised
+  # Required so CNPG creates Secret <cluster>-superuser (used by RHTPA migrate/createDatabase).
+  enableSuperuserAccess: true
   bootstrap:
     initdb:
       database: {{ .Values.rhtpaInstance.cnpg.database | quote }}
