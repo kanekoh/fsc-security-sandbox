@@ -1,9 +1,12 @@
 samplePipelines:
   enabled: true
   namespace: security-sandbox-pipelines
-  # Public images (no pull secret). Prefer RHTAS cosign from console downloads for product demos.
+  # Public images (no pull secret). Cosign image is distroless — Tasks must use command/args, not script.
+  # Product demos can swap to registry.redhat.io/rhtas/cosign-rhel9 (needs pull secret; has /bin/sh).
   cosignImage: ghcr.io/sigstore/cosign/cosign:v2.4.3
   skopeoImage: quay.io/skopeo/stable:v1.17.0
+  # Shell image only for assert steps (never as the cosign runtime).
+  shellImage: registry.access.redhat.com/ubi9/ubi-minimal:latest
   # Image used for the "expect unsigned" check (matches sample-apps unsigned demo).
   unsignedImage: registry.access.redhat.com/ubi9/ubi-minimal:latest
   # Ephemeral registry for key-based sign/verify demo (no credentials).

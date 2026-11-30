@@ -27,6 +27,9 @@ spec:
     - name: skopeo-image
       type: string
       default: {{ .Values.samplePipelines.skopeoImage | quote }}
+    - name: shell-image
+      type: string
+      default: {{ .Values.samplePipelines.shellImage | quote }}
   tasks:
     - name: expect-unsigned
       taskRef:
@@ -36,6 +39,8 @@ spec:
           value: $(params.unsigned-image)
         - name: cosign-image
           value: $(params.cosign-image)
+        - name: shell-image
+          value: $(params.shell-image)
     - name: key-sign-verify
       runAfter: [expect-unsigned]
       taskRef:

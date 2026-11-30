@@ -15,6 +15,8 @@ Optional sample manifests for demos (also deployed via Helm).
 tkn -n security-sandbox-pipelines pipeline start sample-sign-verify --showlog
 ```
 
+Note: `ghcr.io/sigstore/cosign` is distroless (no `/bin/sh`). Sample Tasks use `command`/`args` for cosign steps; using `script:` on that image yields `fork/exec /tekton/scripts/...: no such file or directory`.
+
 Key-based signing is a **shape demo** only. Product path after RHTAS Securesign + OIDC:
 
 ```bash

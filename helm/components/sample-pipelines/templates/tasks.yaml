@@ -1,5 +1,7 @@
 {{- if .Values.samplePipelines.enabled }}
 # Task 1: show that an unsigned public image has no Sigstore signature.
+# NOTE: ghcr.io/sigstore/cosign is distroless (no /bin/sh). Do NOT use `script:` on that image —
+# Tekton mounts scripts under /tekton/scripts and exec's the shebang interpreter.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -18,20 +20,36 @@ spec:
     - name: cosign-image
       type: string
       default: {{ .Values.samplePipelines.cosignImage | quote }}
+    - name: shell-image
+      type: string
+      default: {{ .Values.samplePipelines.shellImage | quote }}
   steps:
     - name: verify-should-fail
       image: $(params.cosign-image)
       env:
         - name: COSIGN_YES
           value: "true"
+      onError: continue
+      command: ["/ko-app/cosign"]
+      args:
+        - verify
+        - --certificate-identity-regexp
+        - ".*"
+        - --certificate-oidc-issuer-regexp
+        - ".*"
+        - $(params.image)
+    - name: assert-unsigned
+      image: $(params.shell-image)
+      env:
+        - name: VERIFY_EXIT
+          value: $(steps.verify-should-fail.exitCode)
+        - name: IMAGE
+          value: $(params.image)
       script: |
         #!/bin/sh
         set -eu
-        echo "=== Expect UNSIGNED: cosign verify should fail for $(params.image) ==="
-        if cosign verify \
-          --certificate-identity-regexp '.*' \
-          --certificate-oidc-issuer-regexp '.*' \
-          "$(params.image)"; then
+        echo "=== Expect UNSIGNED: cosign verify exit=${VERIFY_EXIT} for ${IMAGE} ==="
+        if [ "${VERIFY_EXIT}" = "0" ]; then
           echo "ERROR: unexpected successful verify on unsigned image" >&2
           exit 1
         fi
@@ -39,6 +57,7 @@ spec:
 ---
 # Task 2: skopeo copy + key-based cosign sign/verify (self-contained).
 # RHTAS keyless (Fulcio/OIDC) replaces the key steps after Securesign is enabled.
+# Cosign steps use command/args (distroless-safe). Keys live on a Task-local emptyDir.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -64,6 +83,9 @@ spec:
     - name: skopeo-image
       type: string
       default: {{ .Values.samplePipelines.skopeoImage | quote }}
+  volumes:
+    - name: cosign-work
+      emptyDir: {}
   steps:
     - name: copy-image
       image: $(params.skopeo-image)
@@ -74,25 +96,52 @@ spec:
         skopeo copy --quiet \
           "docker://$(params.source-image)" \
           "docker://$(params.image)"
-    - name: sign-verify
+    - name: generate-key
       image: $(params.cosign-image)
+      workingDir: /workspace/cosign-demo
+      volumeMounts:
+        - name: cosign-work
+          mountPath: /workspace/cosign-demo
       env:
         - name: COSIGN_YES
           value: "true"
         - name: COSIGN_PASSWORD
           value: "demo"
-      script: |
-        #!/bin/sh
-        set -eu
-        WORK=/workspace/cosign-demo
-        mkdir -p "${WORK}"
-        cd "${WORK}"
-        echo "=== Generate ephemeral signing key (demo only; not RHTAS keyless) ==="
-        cosign generate-key-pair
-        echo "=== Sign $(params.image) ==="
-        cosign sign --key cosign.key "$(params.image)"
-        echo "=== Verify ==="
-        cosign verify --key cosign.pub "$(params.image)"
-        echo "OK: key-based sign/verify succeeded."
-        echo "Next (product path): enable RHTAS Securesign + OIDC, then cosign sign without --key (Fulcio)."
+      command: ["/ko-app/cosign"]
+      args:
+        - generate-key-pair
+    - name: sign
+      image: $(params.cosign-image)
+      workingDir: /workspace/cosign-demo
+      volumeMounts:
+        - name: cosign-work
+          mountPath: /workspace/cosign-demo
+      env:
+        - name: COSIGN_YES
+          value: "true"
+        - name: COSIGN_PASSWORD
+          value: "demo"
+      command: ["/ko-app/cosign"]
+      args:
+        - sign
+        - --key
+        - cosign.key
+        - --tlog-upload=false
+        - $(params.image)
+    - name: verify
+      image: $(params.cosign-image)
+      workingDir: /workspace/cosign-demo
+      volumeMounts:
+        - name: cosign-work
+          mountPath: /workspace/cosign-demo
+      env:
+        - name: COSIGN_YES
+          value: "true"
+      command: ["/ko-app/cosign"]
+      args:
+        - verify
+        - --key
+        - cosign.pub
+        - --insecure-ignore-tlog
+        - $(params.image)
 {{- end }}
