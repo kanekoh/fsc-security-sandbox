@@ -28,13 +28,10 @@ spec:
     - name: output-format
       type: string
       default: {{ .Values.samplePipelines.tpaUpload.sbomFormat | quote }}
-  workspaces:
-    - name: sbom
-      description: Shared volume for sbom.json between generate and upload
   tasks:
-    - name: generate
+    - name: sbom-to-tpa
       taskRef:
-        name: syft-generate-sbom
+        name: syft-sbom-to-tpa
       params:
         - name: image
           value: $(params.image)
@@ -42,23 +39,10 @@ spec:
           value: $(params.syft-image)
         - name: output-format
           value: $(params.output-format)
-      workspaces:
-        - name: sbom
-          workspace: sbom
-    - name: upload
-      runAfter: [generate]
-      taskRef:
-        name: tpa-upload-sbom
-      params:
-        - name: image
-          value: $(params.image)
         - name: tpa-url
           value: $(params.tpa-url)
         - name: api-path
           value: $(params.api-path)
-      workspaces:
-        - name: sbom
-          workspace: sbom
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -73,14 +57,6 @@ data:
 
       tkn -n {{ .Values.samplePipelines.namespace }} pipeline start sample-sbom-to-tpa \
         -p image=registry.access.redhat.com/ubi9/ubi-minimal:latest \
-        --workspace name=sbom,emptyDir= \
-        --showlog
-
-    Or any public image:
-
-      tkn -n {{ .Values.samplePipelines.namespace }} pipeline start sample-sbom-to-tpa \
-        -p image=quay.io/prometheus/node-exporter:v1.8.2 \
-        --workspace name=sbom,emptyDir= \
         --showlog
 
     UI: {{ .Values.samplePipelines.tpaUpload.tpaUrl }} → SBOMs

@@ -33,7 +33,6 @@ cosign sign --oidc-client-id trusted-artifact-signer <image>
 ```bash
 tkn -n security-sandbox-pipelines pipeline start sample-sbom-to-tpa \
   -p image=registry.access.redhat.com/ubi9/ubi-minimal:latest \
-  --workspace name=sbom,emptyDir= \
   --showlog
 ```
 

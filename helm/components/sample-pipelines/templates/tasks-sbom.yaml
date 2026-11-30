@@ -1,8 +1,10 @@
 {{- if and .Values.samplePipelines.enabled .Values.samplePipelines.tpaUpload.enabled }}
+# Single Task: Syft + TPA upload share a Task-local emptyDir.
+# (PipelineRun emptyDir workspaces are NOT shared across TaskRuns.)
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
-  name: syft-generate-sbom
+  name: syft-sbom-to-tpa
   namespace: {{ .Values.samplePipelines.namespace }}
   labels:
     app.kubernetes.io/part-of: fsc-security-sandbox
@@ -13,46 +15,13 @@ spec:
   params:
     - name: image
       type: string
-      description: Container image reference to inventory (e.g. registry.access.redhat.com/ubi9/ubi-minimal:latest)
+      description: Container image reference to inventory
     - name: syft-image
       type: string
       default: {{ .Values.samplePipelines.syftImage | quote }}
     - name: output-format
       type: string
       default: {{ .Values.samplePipelines.tpaUpload.sbomFormat | quote }}
-  workspaces:
-    - name: sbom
-      description: Writes sbom.json here
-      mountPath: /workspace/sbom
-  steps:
-    # anchore/syft is distroless (no /bin/sh) — use command/args, not script.
-    - name: generate
-      image: $(params.syft-image)
-      env:
-        - name: SYFT_CHECK_FOR_APP_UPDATE
-          value: "false"
-      command: ["/syft"]
-      args:
-        - scan
-        - $(params.image)
-        - -o
-        - $(params.output-format)=/workspace/sbom/sbom.json
----
-apiVersion: tekton.dev/v1
-kind: Task
-metadata:
-  name: tpa-upload-sbom
-  namespace: {{ .Values.samplePipelines.namespace }}
-  labels:
-    app.kubernetes.io/part-of: fsc-security-sandbox
-    fsc.security/demo: sbom-to-tpa
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
-spec:
-  params:
-    - name: image
-      type: string
-      description: Source image label recorded on the uploaded SBOM
     - name: tpa-url
       type: string
       default: {{ .Values.samplePipelines.tpaUpload.tpaUrl | quote }}
@@ -65,13 +34,30 @@ spec:
     - name: label-source
       type: string
       default: sample-pipeline
-  workspaces:
+  volumes:
     - name: sbom
-      description: Reads sbom.json written by syft-generate-sbom
-      mountPath: /workspace/sbom
+      emptyDir: {}
   steps:
+    # anchore/syft is distroless (no /bin/sh) — use command/args, not script.
+    - name: generate
+      image: $(params.syft-image)
+      volumeMounts:
+        - name: sbom
+          mountPath: /workspace/sbom
+      env:
+        - name: SYFT_CHECK_FOR_APP_UPDATE
+          value: "false"
+      command: ["/syft"]
+      args:
+        - scan
+        - $(params.image)
+        - -o
+        - $(params.output-format)=/workspace/sbom/sbom.json
     - name: upload
       image: $(params.curl-image)
+      volumeMounts:
+        - name: sbom
+          mountPath: /workspace/sbom
       env:
         - name: CLIENT_ID
           valueFrom:
@@ -88,8 +74,13 @@ spec:
             secretKeyRef:
               name: tpa-oidc-cli
               key: issuer-url
-        - name: TPA_URL
+        - name: TPA_URL_PARAM
           value: $(params.tpa-url)
+        - name: TPA_URL_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: tpa-oidc-cli
+              key: tpa-url
         - name: API_PATH
           value: $(params.api-path)
         - name: IMAGE
@@ -101,6 +92,12 @@ spec:
         set -eu
         SBOM=/workspace/sbom/sbom.json
         test -f "$SBOM"
+        ls -la "$SBOM"
+        TPA_URL="${TPA_URL_PARAM:-}"
+        if [ -z "$TPA_URL" ]; then
+          TPA_URL="${TPA_URL_SECRET}"
+        fi
+        test -n "$TPA_URL"
         echo "=== OIDC client_credentials against ${ISSUER_URL} ==="
         TOKEN=$(curl -sk -X POST "${ISSUER_URL}/protocol/openid-connect/token" \
           -d "client_id=${CLIENT_ID}" \
