@@ -230,6 +230,8 @@ components:
     enabled: true
     namespace: security-sandbox-pipelines
     syncWave: "51"
+    syftImage: ghcr.io/anchore/syft:v1.19.1
+    curlImage: quay.io/curl/curl:8.11.1
 
   # Enable OpenShift Console dynamic plugins once ConsolePlugin CRs exist.
   consolePlugins:

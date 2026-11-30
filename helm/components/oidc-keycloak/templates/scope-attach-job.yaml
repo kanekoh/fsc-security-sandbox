@@ -1,0 +1,81 @@
+{{- if .Values.oidcKeycloak.enabled }}
+# KeycloakRealmImport often does not re-bind defaultClientScopes on existing clients.
+# This PostSync Job attaches RHTPA document scopes to frontend + CLI clients (idempotent).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: security-sandbox-oidc-scope-attach
+  namespace: {{ .Values.oidcKeycloak.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    demo.redhat.com/application: "field-content"
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: fsc-security-sandbox
+        fsc.security/job: oidc-scope-attach
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: attach
+          image: {{ .Values.oidcKeycloak.scopeAttachImage | default "registry.access.redhat.com/ubi9/ubi-minimal:latest" | quote }}
+          env:
+            - name: KC_URL
+              value: {{ .Values.oidcKeycloak.consoleUrl | quote }}
+            - name: REALM
+              value: {{ .Values.oidcKeycloak.realm | quote }}
+            - name: FRONTEND_CLIENT
+              value: {{ .Values.oidcKeycloak.frontendClientId | quote }}
+            - name: CLI_CLIENT
+              value: {{ .Values.oidcKeycloak.cliClientId | quote }}
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-initial-admin
+                  key: username
+            - name: ADMIN_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-initial-admin
+                  key: password
+          command:
+            - /bin/bash
+            - -ec
+            - |
+              microdnf install -y curl jq >/dev/null
+              test -n "$KC_URL"
+              TOK=$(curl -sk -X POST "$KC_URL/realms/master/protocol/openid-connect/token" \
+                -d "client_id=admin-cli" \
+                -d "username=$ADMIN_USER" \
+                -d "password=$ADMIN_PASS" \
+                -d "grant_type=password" | jq -r .access_token)
+              test -n "$TOK" && test "$TOK" != null
+              attach() {
+                local client_id="$1"
+                local cid sid scope code
+                cid=$(curl -sk -H "Authorization: Bearer $TOK" \
+                  "$KC_URL/admin/realms/$REALM/clients?clientId=$client_id" | jq -r '.[0].id')
+                test -n "$cid" && test "$cid" != null
+                for scope in create:document read:document update:document delete:document; do
+                  sid=$(curl -sk -H "Authorization: Bearer $TOK" \
+                    "$KC_URL/admin/realms/$REALM/client-scopes" \
+                    | jq -r --arg n "$scope" '.[] | select(.name==$n) | .id')
+                  test -n "$sid" && test "$sid" != null
+                  code=$(curl -sk -o /dev/null -w '%{http_code}' -X PUT \
+                    -H "Authorization: Bearer $TOK" \
+                    "$KC_URL/admin/realms/$REALM/clients/$cid/default-client-scopes/$sid")
+                  echo "attach $client_id $scope -> $code"
+                  case "$code" in 204|409) ;; *) exit 1 ;; esac
+                done
+              }
+              attach "$FRONTEND_CLIENT"
+              attach "$CLI_CLIENT"
+              echo "OK: document scopes bound"
+{{- end }}

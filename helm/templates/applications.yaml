@@ -184,12 +184,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      retry:
-        limit: 30
-        backoff:
-          duration: 30s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
 {{- end }}
@@ -296,12 +290,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      retry:
-        limit: 20
-        backoff:
-          duration: 30s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
@@ -370,13 +358,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      # Retry until ODF Operator installs StorageCluster CRD
-      retry:
-        limit: 30
-        backoff:
-          duration: 30s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
@@ -484,12 +465,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      retry:
-        limit: 30
-        backoff:
-          duration: 30s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
@@ -652,8 +627,25 @@ spec:
     targetRevision: {{ $rev }}
     path: {{ $base }}/components/sample-pipelines
     helm:
+      {{- $sp := .Values.components.samplePipelines | deepCopy -}}
+      {{- $tpaUrl := "" -}}
+      {{- /* deployer.domain is already "apps.<cluster>" on RHDP */ -}}
+      {{- if .Values.deployer.domain }}{{ $tpaUrl = printf "https://server-trusted-profile-analyzer.%s" .Values.deployer.domain }}{{ end -}}
+      {{- $cliSecret := "fsc-demo-tpa-cli-secret-change-me" -}}
+      {{- if and .Values.components.oidcKeycloak .Values.components.oidcKeycloak.cliClientSecret }}{{ $cliSecret = .Values.components.oidcKeycloak.cliClientSecret }}{{ end -}}
+      {{- $_ := set $sp "tpaUpload" (dict
+            "enabled" true
+            "apiPath" "/api/v3/sbom"
+            "sbomFormat" "cyclonedx-json@1.5"
+            "clientId" (.Values.components.oidcKeycloak.cliClientId | default "trusted-profile-analyzer-cli")
+            "clientSecret" $cliSecret
+            "issuerUrl" $oidcIssuer
+            "tpaUrl" $tpaUrl
+          ) -}}
+      {{- $_ := set $sp "syftImage" ($sp.syftImage | default "ghcr.io/anchore/syft:v1.19.1") -}}
+      {{- $_ := set $sp "curlImage" ($sp.curlImage | default "quay.io/curl/curl:8.11.1") -}}
       valuesObject:
-        samplePipelines: {{ .Values.components.samplePipelines | toYaml | nindent 10 }}
+        samplePipelines: {{ $sp | toYaml | nindent 10 }}
         deployer:
           domain: {{ .Values.deployer.domain | quote }}
   destination:
@@ -663,13 +655,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      # Tekton webhook may be unavailable briefly after Pipelines Operator install
-      retry:
-        limit: 30
-        backoff:
-          duration: 20s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
@@ -704,12 +689,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      retry:
-        limit: 20
-        backoff:
-          duration: 30s
-          factor: 2
-          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
 {{- end }}

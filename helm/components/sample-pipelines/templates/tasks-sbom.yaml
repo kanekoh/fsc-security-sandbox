@@ -1,0 +1,121 @@
+{{- if and .Values.samplePipelines.enabled .Values.samplePipelines.tpaUpload.enabled }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: syft-generate-sbom
+  namespace: {{ .Values.samplePipelines.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    fsc.security/demo: sbom-to-tpa
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  params:
+    - name: image
+      type: string
+      description: Container image reference to inventory (e.g. registry.access.redhat.com/ubi9/ubi-minimal:latest)
+    - name: syft-image
+      type: string
+      default: {{ .Values.samplePipelines.syftImage | quote }}
+    - name: output-format
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.sbomFormat | quote }}
+  workspaces:
+    - name: sbom
+      description: Writes sbom.json here
+      mountPath: /workspace/sbom
+  steps:
+    - name: generate
+      image: $(params.syft-image)
+      env:
+        - name: SYFT_CHECK_FOR_APP_UPDATE
+          value: "false"
+      script: |
+        #!/bin/sh
+        set -eu
+        OUT=/workspace/sbom/sbom.json
+        echo "=== syft scan $(params.image) -> ${OUT} ($(params.output-format)) ==="
+        syft scan "$(params.image)" -o "$(params.output-format)=${OUT}"
+        ls -la "${OUT}"
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: tpa-upload-sbom
+  namespace: {{ .Values.samplePipelines.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    fsc.security/demo: sbom-to-tpa
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  params:
+    - name: image
+      type: string
+      description: Source image label recorded on the uploaded SBOM
+    - name: tpa-url
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.tpaUrl | quote }}
+    - name: api-path
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.apiPath | quote }}
+    - name: curl-image
+      type: string
+      default: {{ .Values.samplePipelines.curlImage | quote }}
+    - name: label-source
+      type: string
+      default: sample-pipeline
+  workspaces:
+    - name: sbom
+      description: Reads sbom.json written by syft-generate-sbom
+      mountPath: /workspace/sbom
+  steps:
+    - name: upload
+      image: $(params.curl-image)
+      env:
+        - name: CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: tpa-oidc-cli
+              key: client-id
+        - name: CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: tpa-oidc-cli
+              key: client-secret
+        - name: ISSUER_URL
+          valueFrom:
+            secretKeyRef:
+              name: tpa-oidc-cli
+              key: issuer-url
+        - name: TPA_URL
+          value: $(params.tpa-url)
+        - name: API_PATH
+          value: $(params.api-path)
+        - name: IMAGE
+          value: $(params.image)
+        - name: LABEL_SOURCE
+          value: $(params.label-source)
+      script: |
+        #!/bin/sh
+        set -eu
+        SBOM=/workspace/sbom/sbom.json
+        test -f "$SBOM"
+        echo "=== OIDC client_credentials against ${ISSUER_URL} ==="
+        TOKEN=$(curl -sk -X POST "${ISSUER_URL}/protocol/openid-connect/token" \
+          -d "client_id=${CLIENT_ID}" \
+          -d "client_secret=${CLIENT_SECRET}" \
+          -d "grant_type=client_credentials" \
+          | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+        test -n "$TOKEN"
+        IMAGE_LABEL=$(printf '%s' "$IMAGE" | sed 's/:/%3A/g; s/\//%2F/g; s/@/%40/g')
+        URL="${TPA_URL}${API_PATH}?labels.source=${LABEL_SOURCE}&labels.image=${IMAGE_LABEL}"
+        echo "=== POST ${URL} ==="
+        CODE=$(curl -sk -o /tmp/tpa-resp.json -w '%{http_code}' -X POST "$URL" \
+          -H "Authorization: Bearer ${TOKEN}" \
+          -H "Content-Type: application/json" \
+          --data-binary @"$SBOM")
+        echo "HTTP ${CODE}"
+        head -c 500 /tmp/tpa-resp.json; echo
+        case "$CODE" in 200|201) ;; *) exit 1 ;; esac
+{{- end }}

@@ -1,0 +1,97 @@
+{{- if and .Values.samplePipelines.enabled .Values.samplePipelines.tpaUpload.enabled }}
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: sample-sbom-to-tpa
+  namespace: {{ .Values.samplePipelines.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+    fsc.security/demo: sbom-to-tpa
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    description: |
+      Param image → Syft CycloneDX SBOM → upload to RHTPA (/api/v3/sbom).
+spec:
+  params:
+    - name: image
+      type: string
+      default: {{ .Values.samplePipelines.unsignedImage | quote }}
+    - name: syft-image
+      type: string
+      default: {{ .Values.samplePipelines.syftImage | quote }}
+    - name: tpa-url
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.tpaUrl | quote }}
+    - name: api-path
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.apiPath | quote }}
+    - name: output-format
+      type: string
+      default: {{ .Values.samplePipelines.tpaUpload.sbomFormat | quote }}
+  workspaces:
+    - name: sbom
+      description: Shared volume for sbom.json between generate and upload
+  tasks:
+    - name: generate
+      taskRef:
+        name: syft-generate-sbom
+      params:
+        - name: image
+          value: $(params.image)
+        - name: syft-image
+          value: $(params.syft-image)
+        - name: output-format
+          value: $(params.output-format)
+      workspaces:
+        - name: sbom
+          workspace: sbom
+    - name: upload
+      runAfter: [generate]
+      taskRef:
+        name: tpa-upload-sbom
+      params:
+        - name: image
+          value: $(params.image)
+        - name: tpa-url
+          value: $(params.tpa-url)
+        - name: api-path
+          value: $(params.api-path)
+      workspaces:
+        - name: sbom
+          workspace: sbom
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sample-sbom-to-tpa-howto
+  namespace: {{ .Values.samplePipelines.namespace }}
+  labels:
+    app.kubernetes.io/part-of: fsc-security-sandbox
+data:
+  README: |
+    # Image → SBOM → RHTPA
+
+      tkn -n {{ .Values.samplePipelines.namespace }} pipeline start sample-sbom-to-tpa \
+        -p image=registry.access.redhat.com/ubi9/ubi-minimal:latest \
+        --workspace name=sbom,emptyDir= \
+        --showlog
+
+    Or any public image:
+
+      tkn -n {{ .Values.samplePipelines.namespace }} pipeline start sample-sbom-to-tpa \
+        -p image=quay.io/prometheus/node-exporter:v1.8.2 \
+        --workspace name=sbom,emptyDir= \
+        --showlog
+
+    UI: {{ .Values.samplePipelines.tpaUpload.tpaUrl }} → SBOMs
+
+    ## RHACS alternative (generate SPDX, then upload)
+
+      roxctl image sbom --image=<image>
+      # or RHACS portal → Vulnerability Management → Images → Generate SBOM
+      # then Upload in TPA UI (SPDX 2.3 is supported)
+
+    ## Red Hat published SBOMs (no Pipeline)
+
+      TPA UI → Importers → enable "Red Hat SBOMs" (disabled by default).
+{{- end }}
