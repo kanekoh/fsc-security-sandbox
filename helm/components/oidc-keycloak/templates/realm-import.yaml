@@ -37,6 +37,7 @@ spec:
         protocol: openid-connect
         standardFlowEnabled: true
         directAccessGrantsEnabled: true
+        # KCS 7136223 — RHTPA maps these client roles via ConfigMap server-auth
         redirectUris:
           - {{ $tpaRedirect | quote }}
           - "*"
@@ -66,6 +67,17 @@ spec:
           - "*"
         webOrigins:
           - "*"
+    roles:
+      client:
+        {{ .Values.oidcKeycloak.frontendClientId | quote }}:
+          - name: create:document
+            description: "RHTPA create permissions"
+          - name: read:document
+            description: "RHTPA read permissions"
+          - name: update:document
+            description: "RHTPA update permissions"
+          - name: delete:document
+            description: "RHTPA delete permissions"
     users:
       - username: tpa-demo
         enabled: true
@@ -77,6 +89,12 @@ spec:
           - type: password
             temporary: false
             value: "Passw0rd!"
+        clientRoles:
+          {{ .Values.oidcKeycloak.frontendClientId | quote }}:
+            - create:document
+            - read:document
+            - update:document
+            - delete:document
 ---
 apiVersion: v1
 kind: ConfigMap
