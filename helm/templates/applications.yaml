@@ -674,3 +674,42 @@ spec:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
 {{- end }}
+
+{{- if and .Values.components.consolePlugins .Values.components.consolePlugins.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .Release.Name }}-console-plugins
+  namespace: {{ $argoNs }}
+  labels:
+    demo.redhat.com/application: "field-content"
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .Values.components.consolePlugins.syncWave | quote }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $project }}
+  source:
+    repoURL: {{ $repo }}
+    targetRevision: {{ $rev }}
+    path: {{ $base }}/components/console-plugins
+    helm:
+      valuesObject:
+        consolePlugins: {{ .Values.components.consolePlugins | toYaml | nindent 10 }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .Values.components.consolePlugins.namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      retry:
+        limit: 20
+        backoff:
+          duration: 30s
+          factor: 2
+          maxDuration: 5m
+    syncOptions:
+      - CreateNamespace=true
+{{- end }}
