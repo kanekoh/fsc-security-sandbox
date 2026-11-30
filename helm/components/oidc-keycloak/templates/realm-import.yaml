@@ -29,6 +29,28 @@ spec:
     registrationAllowed: false
     loginWithEmailAllowed: true
     duplicateEmailsAllowed: false
+    # RHTPA reads permissions from the JWT "scope" claim (not only resource_access roles).
+    clientScopes:
+      - name: create:document
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+      - name: read:document
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+      - name: update:document
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+      - name: delete:document
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
     clients:
       - clientId: {{ .Values.oidcKeycloak.frontendClientId | quote }}
         name: "RHTPA Frontend"
@@ -37,7 +59,18 @@ spec:
         protocol: openid-connect
         standardFlowEnabled: true
         directAccessGrantsEnabled: true
-        # KCS 7136223 — RHTPA maps these client roles via ConfigMap server-auth
+        # KCS 7136223 — server-auth scopeMappings + JWT scope claim
+        defaultClientScopes:
+          - web-origins
+          - acr
+          - profile
+          - roles
+          - basic
+          - email
+          - create:document
+          - read:document
+          - update:document
+          - delete:document
         redirectUris:
           - {{ $tpaRedirect | quote }}
           - "*"
@@ -53,6 +86,17 @@ spec:
         standardFlowEnabled: true
         directAccessGrantsEnabled: true
         serviceAccountsEnabled: true
+        defaultClientScopes:
+          - web-origins
+          - acr
+          - profile
+          - roles
+          - basic
+          - email
+          - create:document
+          - read:document
+          - update:document
+          - delete:document
         redirectUris:
           - {{ $tpaRedirect | quote }}
           - "*"
