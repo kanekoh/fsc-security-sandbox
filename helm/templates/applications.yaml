@@ -562,6 +562,14 @@ spec:
     automated:
       prune: true
       selfHeal: true
+      # Tekton webhook may be unavailable briefly after Pipelines Operator install
+      retry:
+        limit: 30
+        backoff:
+          duration: 20s
+          factor: 2
+          maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
 {{- end }}
