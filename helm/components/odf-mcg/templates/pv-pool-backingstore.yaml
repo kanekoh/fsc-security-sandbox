@@ -1,0 +1,41 @@
+{{- if and .Values.odfMcg.enabled .Values.odfMcg.pvPool.enabled }}
+# RHDP/lab clusters often lack root aws-creds for CCO Mint.
+# Use PV-pool BackingStore (block StorageClass → S3 API) instead of AWS bucket default.
+# Official MCG supports pv-pool when cloud credentials are unavailable.
+apiVersion: noobaa.io/v1alpha1
+kind: BackingStore
+metadata:
+  name: noobaa-default-backing-store
+  namespace: {{ .Values.odfMcg.namespace }}
+  labels:
+    app: noobaa
+    app.kubernetes.io/part-of: fsc-security-sandbox
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  type: pv-pool
+  pvPool:
+    numVolumes: {{ .Values.odfMcg.pvPool.numVolumes }}
+    storageClass: {{ .Values.odfMcg.pvPool.storageClass | quote }}
+    resources:
+      requests:
+        storage: {{ .Values.odfMcg.pvPool.volumeSize | quote }}
+---
+apiVersion: noobaa.io/v1alpha1
+kind: BucketClass
+metadata:
+  name: noobaa-default-bucket-class
+  namespace: {{ .Values.odfMcg.namespace }}
+  labels:
+    app: noobaa
+    app.kubernetes.io/part-of: fsc-security-sandbox
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  placementPolicy:
+    tiers:
+      - backingStores:
+          - noobaa-default-backing-store
+{{- end }}

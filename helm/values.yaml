@@ -87,6 +87,12 @@ components:
     namespace: openshift-storage
     syncWave: "16"
     dbStorageClassName: gp3-csi
+    # RHDP often has no aws-creds for CCO; use block PV-pool as S3 backing.
+    pvPool:
+      enabled: true
+      numVolumes: 1
+      storageClass: gp3-csi
+      volumeSize: 50Gi
 
   # --- CloudNativePG (RHTPA database) ---
   cnpgOperator:

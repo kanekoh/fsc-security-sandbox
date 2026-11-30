@@ -2,6 +2,11 @@ odfMcg:
   enabled: true
   name: ocs-storagecluster
   namespace: openshift-storage
-  # StorageClass for NooBaa DB PVC (and pv-pool backing when not on AWS/Azure/GCP cloud buckets).
-  # RHDP AWS typically has gp3-csi. Leave empty to omit and let the Operator default.
+  # StorageClass for NooBaa DB PVC.
   dbStorageClassName: gp3-csi
+  # Prefer PV-pool on labs without CCO root aws-creds (RHDP sandboxes).
+  pvPool:
+    enabled: true
+    numVolumes: 1
+    storageClass: gp3-csi
+    volumeSize: 50Gi

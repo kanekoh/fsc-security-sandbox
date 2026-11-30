@@ -48,6 +48,7 @@ Order is enforced with Argo CD sync-waves. CRS material stays in cluster Secrets
 | ODF MCG standalone | S3 API without Ceph (`StorageCluster` `multiCloudGateway.reconcileStrategy: standalone`) |
 | CloudNativePG | PostgreSQL for RHTPA (EDB Certified `cloudnative-pg` / `stable-v1`) |
 | ODF channel | Must match OCP minor (`stable-4.22` on OCP 4.22, etc.) |
+| ODF MCG backing | Prefer **pv-pool** on RHDP (no root `aws-creds` for CCO Mint) |
 | RHTPA deps | CNPG Cluster + ObjectBucketClaim + secret bridge Job (`createCR` off until OIDC) |
 | RHTPA CR | Official Operator path needs OIDC + storage + DB (Deployment Guide 3.1 / RH services) |
 | RHDH instance | Requires authentication configuration |
