@@ -23,9 +23,11 @@
 | 項目 | 値 |
 |---|---|
 | Catalog | Field Sourced Content - OpenShift |
-| Cloud Provider | CNV |
+| Cloud Provider | aws (csv でもできるかもしれないが、容量不足かも) |
 | cluster_size | **multinode**（SNO 非推奨） |
-| OpenShift | **4.17+** |
+| OpenShift Worker count | 3 |
+| OpenShift Worker instance type | m5a.2xlarge |
+| OpenShift | **4.22** |
 | Base Workloads | なし |
 | GitOps Repo URL | `https://github.com/kanekoh/fsc-security-sandbox.git` |
 | GitOps Path | `helm` |
